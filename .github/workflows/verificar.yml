@@ -1,0 +1,90 @@
+name: Verificar y publicar Biela
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verificar:
+    name: WordPress, MariaDB y navegador
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      NEXT_TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Iniciar el taller con una base exclusiva
+        run: |
+          node scripts/local-env.mjs
+          docker compose up -d
+          node scripts/esperar.mjs
+      - name: Comprobar sintaxis de los archivos PHP
+        run: docker compose exec -T wordpress sh -c 'for f in /var/www/html/wp-content/plugins/biela-turnos/*.php; do php -l "$f" || exit 1; done'
+      - run: npm run test:api
+      - name: Conservar reservas tras reiniciar MariaDB y WordPress
+        run: |
+          node tests/persist.mjs write "$RUNNER_TEMP/biela-probe.json"
+          docker compose restart db wordpress web
+          node scripts/esperar.mjs
+          node tests/persist.mjs read "$RUNNER_TEMP/biela-probe.json"
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:ui
+      - run: python3 scripts/empaquetar.py
+      - name: Verificar el paquete distribuido desde otro directorio
+        run: |
+          localdir="$RUNNER_TEMP/biela-desde-zip"
+          mkdir -p "$localdir"
+          unzip -q artifacts/release/Biela-Taller.zip -d "$localdir"
+          docker compose down
+          cd "$localdir"
+          node scripts/local-env.mjs
+          docker compose -p biela-verificar-paquete up -d
+          cd "$GITHUB_WORKSPACE"
+          node scripts/esperar.mjs
+          npm run test:api
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: biela-distribucion
+          path: artifacts/release/
+      - uses: actions/upload-artifact@v7.0.2
+        if: failure()
+        with:
+          name: biela-diagnostico-visual
+          path: test-results/
+          if-no-files-found: ignore
+      - name: Revisar la inicialización si falló
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=35 init
+  publicar:
+    name: Distribuir la versión 1.0.0
+    needs: verificar
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/download-artifact@v8.0.2
+        with:
+          name: biela-distribucion
+          path: release
+      - name: Publicar los paquetes aprobados
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! gh release view v1.0.0 >/dev/null 2>&1; then
+            gh release create v1.0.0 --target "$GITHUB_SHA" --title "Biela 1.0.0" --notes "Agenda y reservas de taller con Next.js, WordPress y MariaDB. El ZIP de la aplicación incluye el panel compilado y el lanzador para Docker. Biela-WordPress.zip se instala como plugin independiente." release/*
+          fi

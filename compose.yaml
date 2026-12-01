@@ -1,0 +1,71 @@
+name: biela-turnos-taller
+
+x-wordpress-env: &wordpress-env
+  WORDPRESS_DB_HOST: db:3306
+  WORDPRESS_DB_NAME: biela
+  WORDPRESS_DB_USER: biela
+  WORDPRESS_DB_PASSWORD: ${BIELA_DB_PASSWORD:?Generá el archivo .env con el lanzador o scripts/local-env.mjs}
+
+services:
+  db:
+    image: mariadb:11.4
+    restart: unless-stopped
+    environment:
+      MARIADB_DATABASE: biela
+      MARIADB_USER: biela
+      MARIADB_PASSWORD: ${BIELA_DB_PASSWORD:?Falta BIELA_DB_PASSWORD}
+      MARIADB_RANDOM_ROOT_PASSWORD: "1"
+    volumes:
+      - maria:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 40
+  wordpress:
+    image: wordpress:php8.3-apache
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment: *wordpress-env
+    volumes:
+      - wp:/var/www/html
+      - ./plugin/biela-turnos:/var/www/html/wp-content/plugins/biela-turnos:ro
+  init:
+    image: wordpress:cli-php8.3
+    user: "33:33"
+    depends_on:
+      wordpress:
+        condition: service_started
+    environment:
+      <<: *wordpress-env
+      BIELA_WP_PASSWORD: ${BIELA_WP_PASSWORD:?Falta BIELA_WP_PASSWORD}
+    volumes:
+      - wp:/var/www/html
+      - ./plugin/biela-turnos:/var/www/html/wp-content/plugins/biela-turnos:ro
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for i in $$(seq 1 90); do
+          test -s wp-config.php && test -s wp-includes/version.php && break
+          sleep 1
+        done
+        if ! wp core is-installed; then
+          wp core install --url=http://127.0.0.1:8094 --title=Biela --admin_user=biela_local --admin_password="$$BIELA_WP_PASSWORD" --admin_email=demo@example.invalid --skip-email
+        fi
+        wp plugin activate biela-turnos
+  web:
+    image: nginx:stable-alpine
+    restart: unless-stopped
+    depends_on:
+      init:
+        condition: service_completed_successfully
+    ports:
+      - "127.0.0.1:8094:80"
+    volumes:
+      - ./web/out:/usr/share/nginx/html:ro
+      - ./infra/nginx.conf:/etc/nginx/conf.d/default.conf:ro
+volumes:
+  maria:
+  wp:
