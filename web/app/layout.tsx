@@ -1,5 +1,5 @@
 import type { Metadata } from 'next'
-import '@fontsource-variable/dm-sans/latin.css'
+import '@fontsource-variable/dm-sans'
 import '@fontsource/ibm-plex-mono/latin-500.css'
 import './styles.css'
 
