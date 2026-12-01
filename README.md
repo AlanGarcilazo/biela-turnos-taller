@@ -1,6 +1,6 @@
 # Biela · Turnos de taller
 
-Agenda de un taller mecánico de demostración. El cliente reserva un servicio y una hora. El equipo puede asignar otro mecánico o reprogramar el turno desde la agenda. La confirmación y el historial se guardan en MariaDB.
+Agenda de un taller mecánico de demostración. El cliente reserva un servicio y una hora. El equipo puede asignar otro mecánico o reprogramar el turno desde la agenda. Si el cliente reserva sin preferencia de mecánico, el sistema aparta capacidad y el turno queda **Por asignar**. El taller puede confirmar al mecánico disponible o elegir otro. La confirmación y el historial se guardan en MariaDB.
 
 [Descargar la aplicación](https://github.com/AlanGarcilazo/biela-turnos-taller/releases/latest/download/Biela-Taller.zip) · [Plugin para WordPress](https://github.com/AlanGarcilazo/biela-turnos-taller/releases/latest/download/Biela-WordPress.zip) · [Pruebas automáticas](https://github.com/AlanGarcilazo/biela-turnos-taller/actions/workflows/verificar.yml)
 
@@ -8,8 +8,8 @@ Agenda de un taller mecánico de demostración. El cliente reserva un servicio y
 
 ## Probar una reserva
 
-1. En **Reservar**, elegí aceite y filtros, un mecánico y un horario del próximo día hábil. Ingresá un nombre y un vehículo ficticios.
-2. Confirmá y abrí **Ver en la agenda**. El detalle incluye el código del turno y su primera asignación.
+1. En **Reservar**, elegí aceite y filtros, **Sin preferencia** y un horario del próximo día hábil. Ingresá un nombre y un vehículo ficticios.
+2. Confirmá y abrí **Ver en la agenda**. El detalle incluye el código del turno. Elegí **Asignar mecánico** y confirmá quién va a atenderlo.
 3. Elegí **Cambiar horario o mecánico**. La agenda ofrece los bloques libres durante el servicio completo. Guardá el cambio, recargá y volvé a consultar el historial.
 4. Para probar una colisión, prepará dos reservas en pestañas del mismo navegador con el mismo taller, mecánico y horario. La primera confirmación ocupa el intervalo. La segunda recibe un conflicto y puede elegir otro horario.
 

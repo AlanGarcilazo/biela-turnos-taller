@@ -1,7 +1,7 @@
 export type Service = { id: string; name: string; duration: number }
 export type Mechanic = { id: number; name: string; initials: string; role: string; services: string[] }
 export type Info = { today: string; suggested: string; limit: string; opens: number; closes: number; step: number; services: Service[]; mechanics: Mechanic[] }
-export type Booking = { id: number; code: string; service: string; customer: string; vehicle: string; day: string; minute: number; duration: number; mechanic: number; version: number }
+export type Booking = { id: number; code: string; service: string; customer: string; vehicle: string; day: string; minute: number; duration: number; mechanic: number; assigned: boolean; version: number }
 export type Change = { action: string; day: string; minute: number; mechanic: number; created_utc: string }
 export type Detail = Booking & { history: Change[] }
 export type Availability = { day: string; times: { minute: number; mechanics: number[] }[] }

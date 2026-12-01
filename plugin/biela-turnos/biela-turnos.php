@@ -15,7 +15,7 @@ require_once __DIR__ . '/rest.php';
 
 register_activation_hook(__FILE__, 'biela_migrate');
 add_action('plugins_loaded', static function () {
-    if (get_option('biela_schema_version') !== '1') {
+    if (get_option('biela_schema_version') !== '2') {
         biela_migrate();
     }
 });
@@ -45,6 +45,7 @@ function biela_migrate(): void {
         minute smallint unsigned NOT NULL,
         duration smallint unsigned NOT NULL,
         mechanic smallint unsigned NOT NULL,
+        assigned tinyint unsigned NOT NULL DEFAULT 1,
         version int unsigned NOT NULL DEFAULT 1,
         PRIMARY KEY  (id),
         KEY calendar (workshop_id,day,minute)
@@ -83,5 +84,5 @@ function biela_migrate(): void {
             throw new RuntimeException('No se pudo preparar el esquema de Biela.');
         }
     }
-    update_option('biela_schema_version', '1', false);
+    update_option('biela_schema_version', '2', false);
 }

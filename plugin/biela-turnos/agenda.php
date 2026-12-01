@@ -56,19 +56,20 @@ final class Biela_Agenda {
         $day = $first->format('Y-m-d');
         $next = biela_next_workday($first)->format('Y-m-d');
         $sample = [
-            [$day,540,'aceite',1,'Sofía Vega','Fiat Cronos'],
-            [$day,600,'diagnostico',3,'Julián Torres','Volkswagen Golf'],
-            [$day,690,'frenos',2,'Martina Paz','Renault Sandero'],
-            [$day,810,'alineacion',2,'Lucas Molina','Peugeot 208'],
-            [$next,570,'aceite',3,'Paula Ortiz','Toyota Etios'],
-            [$next,720,'diagnostico',1,'Tomás Ruiz','Ford Focus'],
+            [$day,540,'aceite',1,'Sofía Vega','Fiat Cronos',true],
+            [$day,600,'diagnostico',3,'Julián Torres','Volkswagen Golf',true],
+            [$day,690,'frenos',2,'Martina Paz','Renault Sandero',false],
+            [$day,810,'alineacion',2,'Lucas Molina','Peugeot 208',true],
+            [$next,570,'aceite',3,'Paula Ortiz','Toyota Etios',true],
+            [$next,720,'diagnostico',1,'Tomás Ruiz','Ford Focus',true],
         ];
-        foreach ($sample as [$date,$minute,$service,$mechanic,$customer,$vehicle]) {
-            $this->insert_booking($ws,$service,$date,$minute,$mechanic,$customer,$vehicle);
+        foreach ($sample as [$date,$minute,$service,$mechanic,$customer,$vehicle,$assigned]) {
+            $this->insert_booking($ws,$service,$date,$minute,$mechanic,$customer,$vehicle,$assigned);
         }
     }
     private function format(array $r): array {
         foreach (['id','minute','duration','mechanic','version'] as $k) $r[$k] = (int)$r[$k];
+        $r['assigned'] = (bool)(int)$r['assigned'];
         $r['code'] = 'BT-' . str_pad((string)$r['id'],4,'0',STR_PAD_LEFT);
         return $r;
     }
@@ -76,14 +77,14 @@ final class Biela_Agenda {
         biela_day($day);
         $t = $this->p . 'bookings';
         $rows = $this->rows($this->db->prepare(
-            "SELECT id,service,customer,vehicle,day,minute,duration,mechanic,version FROM $t
+            "SELECT id,service,customer,vehicle,day,minute,duration,mechanic,assigned,version FROM $t
             WHERE workshop_id=%d AND day=%s ORDER BY minute,mechanic,id",$ws,$day
         ));
         return ['day'=>$day,'bookings'=>array_map([$this,'format'],$rows)];
     }
     private function booking(int $ws,int $id): array {
         $t = $this->p . 'bookings';
-        $r = $this->rows($this->db->prepare("SELECT id,service,customer,vehicle,day,minute,duration,mechanic,version FROM $t WHERE workshop_id=%d AND id=%d",$ws,$id));
+        $r = $this->rows($this->db->prepare("SELECT id,service,customer,vehicle,day,minute,duration,mechanic,assigned,version FROM $t WHERE workshop_id=%d AND id=%d",$ws,$id));
         if (!$r) throw new Biela_Error('El turno no está en este taller.',404);
         return $this->format($r[0]);
     }
@@ -155,15 +156,15 @@ final class Biela_Agenda {
             'mechanic'=>$mechanic, 'created_utc'=>gmdate('Y-m-d H:i:s'),
         ]));
     }
-    private function insert_booking(int $ws,string $service,string $day,int $minute,int $mechanic,string $customer,string $vehicle): int {
+    private function insert_booking(int $ws,string $service,string $day,int $minute,int $mechanic,string $customer,string $vehicle,bool $assigned): int {
         $duration = biela_service($service)['duration'];
         $this->checked($this->db->insert($this->p.'bookings',[
             'workshop_id'=>$ws, 'service'=>$service, 'day'=>$day, 'minute'=>$minute, 'duration'=>$duration,
-            'mechanic'=>$mechanic, 'customer'=>$customer, 'vehicle'=>$vehicle,
+            'mechanic'=>$mechanic, 'assigned'=>$assigned ? 1 : 0, 'customer'=>$customer, 'vehicle'=>$vehicle,
         ]));
         $id = (int)$this->db->insert_id;
         $this->claim($ws,$id,$day,$minute,$duration,$mechanic);
-        $this->event($ws,$id,'reservado',$day,$minute,$mechanic);
+        $this->event($ws,$id,'reservado',$day,$minute,$assigned ? $mechanic : 0);
         return $id;
     }
     private function move(int $ws,int $id,string $day,int $minute,int $requested,int $version): void {
@@ -171,15 +172,19 @@ final class Biela_Agenda {
         if ($old['version'] !== $version) {
             throw new Biela_Error('El turno cambió desde que lo abriste. Volvé a abrir su detalle.',409);
         }
+        if (!$requested) throw new Biela_Error('Elegí el mecánico que va a atender este turno.',422);
         $mechanic = $this->choose($ws,$day,$minute,$old['service'],$requested,$id);
         $changed_time = $old['day']!==$day || $old['minute']!==$minute;
-        if (!$changed_time && $old['mechanic']===$mechanic) throw new Biela_Error('Elegí otro horario o mecánico.',422);
+        if ($old['assigned'] && !$changed_time && $old['mechanic']===$mechanic) throw new Biela_Error('Elegí otro horario o mecánico.',422);
         $this->checked($this->db->delete($this->p.'slots',['workshop_id'=>$ws,'booking_id'=>$id]));
         $this->claim($ws,$id,$day,$minute,$old['duration'],$mechanic);
         $this->checked($this->db->update($this->p.'bookings',[
-            'day'=>$day,'minute'=>$minute,'mechanic'=>$mechanic,'version'=>$version+1,
+            'day'=>$day,'minute'=>$minute,'mechanic'=>$mechanic,'assigned'=>1,'version'=>$version+1,
         ],['workshop_id'=>$ws,'id'=>$id]));
-        $this->event($ws,$id,$changed_time?'reprogramado':'reasignado',$day,$minute,$mechanic);
+        if (!$old['assigned']) $this->event($ws,$id,'asignado',$day,$minute,$mechanic);
+        if ($changed_time || $old['assigned']) {
+            $this->event($ws,$id,$changed_time?'reprogramado':'reasignado',$day,$minute,$mechanic);
+        }
     }
     public function write(int $ws,int $id,array $input,string $key): array {
         $day = biela_string($input,'day');
@@ -207,7 +212,7 @@ final class Biela_Agenda {
                 $booking = $id;
             } else {
                 $mechanic = $this->choose($ws,$day,$minute,$data['service'],$requested,0);
-                $booking = $this->insert_booking($ws,$data['service'],$day,$minute,$mechanic,$data['customer'],$data['vehicle']);
+                $booking = $this->insert_booking($ws,$data['service'],$day,$minute,$mechanic,$data['customer'],$data['vehicle'],$requested !== 0);
             }
             $this->checked($this->db->insert($operations,['workshop_id'=>$ws,'operation_key'=>$key,'fingerprint'=>$fingerprint,'booking_id'=>$booking]));
             return $this->detail($ws,$booking);

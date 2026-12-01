@@ -21,25 +21,25 @@ function AgendaDay({info,day,board,choose,open,retry,loadError}:{info:Info;day:s
   const [mechanic,setMechanic]=useState(0)
   const weekdays=weekOf(day)
   const rows=board?.day===day ? board.bookings : null
-  const visible=rows?.filter(item=>!mechanic||item.mechanic===mechanic)??[]
-  const used=new Set(rows?.map(item=>item.mechanic))
+  const visible=rows?.filter(item=>mechanic===-1?!item.assigned:!mechanic||(item.assigned&&item.mechanic===mechanic))??[]
+  const pending=rows?.filter(item=>!item.assigned).length ?? 0
   const total=(rows??[]).reduce((sum,item)=>sum+item.duration,0)
   const updateDay=(d:string)=>choose(d)
   return <>
     <section className="metrics" aria-label="Resumen del día">
       <div><span className="metric-icon mint"><CalendarDays/></span><span><small>Turnos del día</small><strong>{rows?rows.length:'—'}</strong></span></div>
       <div><span className="metric-icon apricot"><Clock3/></span><span><small>Horas reservadas</small><strong>{rows?duration(total):'—'}</strong></span></div>
-      <div><span className="metric-icon blue"><UsersRound/></span><span><small>Mecánicos con turnos</small><strong>{rows?used.size:'—'} <em>/ {info.mechanics.length}</em></strong></span></div>
+      <div><span className="metric-icon blue"><UsersRound/></span><span><small>Por asignar</small><strong>{rows?pending:'—'}</strong></span></div>
     </section>
     <div className="dashboard-grid"><section className="card schedule" aria-labelledby="agenda-title">
       <div className="section-head"><div><span className="overline">Calendario</span><h2 id="agenda-title">{titleCase(formatted(day,{month:'long',year:'numeric'}))}</h2></div>
         <div className="week-controls"><button className="icon-button" aria-label="Semana anterior" onClick={()=>updateDay(addDays(day,-7))}><ChevronLeft/></button><button className="today" onClick={()=>updateDay(isWeekday(info.today)?info.today:info.suggested)}>{isWeekday(info.today)?'Hoy':'Próximo hábil'}</button><button className="icon-button" aria-label="Semana siguiente" onClick={()=>updateDay(addDays(day,7))}><ChevronRight/></button></div>
       </div>
       <div className="day-strip" aria-label="Días de la semana">{weekdays.map(d=><button key={d} aria-label={formatted(d)} aria-pressed={d===day} onClick={()=>updateDay(d)} className={(d===day?'active ':'')+(d===info.today?'is-today':'')}><span>{formatted(d,{weekday:'short'}).replace('.','')}</span><strong>{Number(d.slice(-2))}</strong></button>)}</div>
-      <div className="list-head"><h3>{titleCase(formatted(day,{weekday:'long',day:'numeric'}))}</h3><span><SlidersHorizontal size={15}/><label className="sr-only" htmlFor="team-filter">Filtrar por mecánico</label><select id="team-filter" value={mechanic} onChange={e=>setMechanic(Number(e.target.value))}><option value={0}>Todo el equipo</option>{info.mechanics.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></span></div>
-      {loadError?<ErrorBox retry={retry}>{loadError}</ErrorBox>:!rows?<p className="loading" role="status">Cargando turnos…</p>:visible.length?<ul className="booking-list">{visible.map(item=><BookingRow key={item.id} item={item} info={info} open={()=>open(item.id)}/>)}</ul>:<div className="empty"><CalendarDays size={28}/><h3>Agenda libre</h3><p>{mechanic?'Este mecánico no tiene turnos para el día elegido.':'Todavía no hay reservas para este día.'}</p>{day>=info.today&&day<=info.limit&&<a href={'/reservar/?dia='+day}>Reservar un turno</a>}</div>}
+      <div className="list-head"><h3>{titleCase(formatted(day,{weekday:'long',day:'numeric'}))}</h3><span><SlidersHorizontal size={15}/><label className="sr-only" htmlFor="team-filter">Filtrar por mecánico</label><select id="team-filter" value={mechanic} onChange={e=>setMechanic(Number(e.target.value))}><option value={0}>Todo el equipo</option><option value={-1}>Por asignar</option>{info.mechanics.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></span></div>
+      {loadError?<ErrorBox retry={retry}>{loadError}</ErrorBox>:!rows?<p className="loading" role="status">Cargando turnos…</p>:visible.length?<ul className="booking-list">{visible.map(item=><BookingRow key={item.id} item={item} info={info} open={()=>open(item.id)}/>)}</ul>:<div className="empty"><CalendarDays size={28}/><h3>Agenda libre</h3><p>{mechanic===-1?'Todos los turnos del día ya tienen mecánico.':mechanic?'Este mecánico no tiene turnos para el día elegido.':'Todavía no hay reservas para este día.'}</p>{day>=info.today&&day<=info.limit&&<a href={'/reservar/?dia='+day}>Reservar un turno</a>}</div>}
     </section><aside className="aside-stack"><section className="card team"><div className="section-head"><div><span className="overline">Personal</span><h2>Equipo del taller</h2></div><UsersRound className="heading-icon" size={22}/></div>
-      {info.mechanics.map(m=><button key={m.id} className={'team-row '+(mechanic===m.id?'selected':'')} aria-pressed={mechanic===m.id} aria-label={'Filtrar agenda de '+m.name} onClick={()=>setMechanic(prev=>prev===m.id?0:m.id)}><Avatar id={m.id} info={info}/><span><b>{m.name}</b><small>{m.role}</small></span><span className="team-count" title="Turnos del día">{rows?rows.filter(b=>b.mechanic===m.id).length:'—'}</span></button>)}
+      {info.mechanics.map(m=><button key={m.id} className={'team-row '+(mechanic===m.id?'selected':'')} aria-pressed={mechanic===m.id} aria-label={'Filtrar agenda de '+m.name} onClick={()=>setMechanic(prev=>prev===m.id?0:m.id)}><Avatar id={m.id} info={info}/><span><b>{m.name}</b><small>{m.role}</small></span><span className="team-count" title="Turnos del día">{rows?rows.filter(b=>b.assigned&&b.mechanic===m.id).length:'—'}</span></button>)}
     </section><WorkshopInfo/></aside></div>
   </>
 }
@@ -48,15 +48,15 @@ function BookingRow({item,info,open}:{item:Booking;info:Info;open:()=>void}) {
   return <li><button className="booking-row" onClick={open} aria-label={'Ver turno '+item.code+' de '+item.customer}>
     <span className="row-time"><b>{time(item.minute)}</b><small>{duration(item.duration)}</small></span><span className={'service-icon '+item.service}><ServiceIcon service={item.service}/></span>
     <span className="row-main"><b>{info.services.find(s=>s.id===item.service)?.name}</b><small>{item.vehicle}<i>·</i>{item.customer}</small></span>
-    <span className="row-person"><Avatar id={item.mechanic} info={info}/><span>{m.name.split(' ')[0]}</span></span><ChevronRight className="row-arrow" size={17}/>
+    {item.assigned?<span className="row-person"><Avatar id={item.mechanic} info={info}/><span>{m.name.split(' ')[0]}</span></span>:<span className="pending-tag" title="Mecánico por asignar"><Clock3 size={15}/><span>Por asignar</span></span>}<ChevronRight className="row-arrow" size={17}/>
   </button></li>
 }
 
 function BookingDetail({data,info,edit}:{data:Detail;info:Info;edit:()=>void}) {
   return <><div className="detail-title"><span className={'service-icon '+data.service}><ServiceIcon service={data.service}/></span><div><span className="mono">{data.code}</span><h3>{info.services.find(s=>s.id===data.service)?.name}</h3></div></div>
-    <dl className="detail-grid"><div><dt>Cliente</dt><dd>{data.customer}</dd></div><div><dt>Vehículo</dt><dd>{data.vehicle}</dd></div><div><dt>Día y horario</dt><dd>{formatted(data.day,{day:'numeric',month:'short'})} · {time(data.minute)}–{time(data.minute+data.duration)}</dd></div><div><dt>Mecánico</dt><dd>{info.mechanics.find(m=>m.id===data.mechanic)?.name}</dd></div></dl>
-    <h3 className="history-title">Historial del turno</h3><ol className="history">{data.history.map((h,i)=><li key={data.history.length-i}><span className="history-dot"/><div><b>{titleCase(h.action)}</b><span>{formatted(h.day,{day:'numeric',month:'short'})} · {time(h.minute)} · {info.mechanics.find(m=>m.id===h.mechanic)?.name}</span></div></li>)}</ol>
-    <div className="actions"><button className="primary" onClick={edit}><Wrench size={17}/>Cambiar horario o mecánico</button></div></>
+    <dl className="detail-grid"><div><dt>Cliente</dt><dd>{data.customer}</dd></div><div><dt>Vehículo</dt><dd>{data.vehicle}</dd></div><div><dt>Día y horario</dt><dd>{formatted(data.day,{day:'numeric',month:'short'})} · {time(data.minute)}–{time(data.minute+data.duration)}</dd></div><div><dt>Mecánico</dt><dd>{data.assigned?info.mechanics.find(m=>m.id===data.mechanic)?.name:'Por asignar'}</dd></div></dl>
+    <h3 className="history-title">Historial del turno</h3><ol className="history">{data.history.map((h,i)=><li key={data.history.length-i}><span className="history-dot"/><div><b>{titleCase(h.action)}</b><span>{formatted(h.day,{day:'numeric',month:'short'})} · {time(h.minute)} · {h.mechanic?info.mechanics.find(m=>m.id===h.mechanic)?.name:'Por asignar'}</span></div></li>)}</ol>
+    <div className="actions"><button className="primary" onClick={edit}><Wrench size={17}/>{data.assigned?'Cambiar horario o mecánico':'Asignar mecánico'}</button></div></>
 }
 
 export default function Taller({mode}:{mode:'agenda'|'reservar'}) {
@@ -102,6 +102,6 @@ export default function Taller({mode}:{mode:'agenda'|'reservar'}) {
     {notice&&<p role="status" className="notice">{notice}</p>}
     {initError?<ErrorBox retry={()=>setBoot(n=>n+1)}>{initError}</ErrorBox>:!info||!day?<section className="card loading" role="status">Abriendo tu taller…</section>:booking?confirmation?<Confirmation detail={confirmation} info={info} another={()=>setConfirmation(null)}/>:<div className="reserve-grid"><section className="card form-card"><h2>Nueva reserva</h2><ReservationForm info={info} initialDay={day} onSaved={saved}/></section><aside className="aside-stack"><WorkshopInfo/><section className="card tips"><CarFront size={24}/><h2>Al llegar</h2><p>Tené a mano el código de reserva que aparece al confirmar el turno.</p></section></aside></div>:<AgendaDay info={info} day={day} board={board} choose={selectDay} open={setId} retry={()=>refresh(v=>v+1)} loadError={boardError}/>}
     </main><footer className="footer"><span>Biela <i>/</i> Turnos de taller</span><a href="https://github.com/AlanGarcilazo/biela-turnos-taller"><Code2 size={16}/>Ver código</a></footer>
-    {id!==0&&info&&<Modal title={editing?'Reprogramar turno':'Detalle del turno'} close={close}>{detailError?<ErrorBox>{detailError}</ErrorBox>:!detail?<p className="loading">Consultando el turno…</p>:editing?<ReservationForm info={info} initialDay={detail.day} current={detail} onSaved={saved} onCancel={()=>setEditing(false)}/>:<BookingDetail data={detail} info={info} edit={()=>setEditing(true)}/>}</Modal>}
+    {id!==0&&info&&<Modal title={editing?(detail?.assigned?'Reprogramar turno':'Asignar mecánico'):'Detalle del turno'} close={close}>{detailError?<ErrorBox>{detailError}</ErrorBox>:!detail?<p className="loading">Consultando el turno…</p>:editing?<ReservationForm info={info} initialDay={detail.day} current={detail} onSaved={saved} onCancel={()=>setEditing(false)}/>:<BookingDetail data={detail} info={info} edit={()=>setEditing(true)}/>}</Modal>}
   </>
 }

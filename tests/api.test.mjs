@@ -77,3 +77,19 @@ test('valida calendario, duración, especialidad y datos del cliente',async()=>{
   assert.equal((await call(randomUUID(),'agenda/'+day)).status,401)
   assert.equal((await call(token,'estado')).data.database,'ok')
 })
+
+test('una reserva sin preferencia conserva capacidad hasta asignar el mecánico',async()=>{
+  const {token,day}=await start()
+  const pending=await call(token,'turnos',book(day,{mechanic:0,minute:900}))
+  assert.equal(pending.status,201,JSON.stringify(pending.data))
+  assert.equal(pending.data.assigned,false)
+  assert.equal(pending.data.history[0].mechanic,0)
+  const mechanic=pending.data.mechanic
+  assert.equal((await call(token,'turnos',book(day,{mechanic,minute:900}))).status,409)
+  const assigned=await call(token,'turnos/'+pending.data.id,{day,minute:900,mechanic,version:1})
+  assert.equal(assigned.status,200,JSON.stringify(assigned.data))
+  assert.equal(assigned.data.assigned,true)
+  assert.equal(assigned.data.history[0].action,'asignado')
+  const unchanged=await call(token,'turnos/'+pending.data.id,{day,minute:900,mechanic,version:2})
+  assert.equal(unchanged.status,422)
+})

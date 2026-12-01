@@ -1,7 +1,7 @@
 import { test,expect } from '@playwright/test'
 import { mkdir } from 'node:fs/promises'
 
-test('reservar, cambiar de mecánico, reprogramar y volver a abrir',async({page},testInfo)=>{
+test('reservar sin preferencia, asignar un mecánico, reprogramar y volver a abrir',async({page},testInfo)=>{
   await page.goto('/')
   await expect(page.getByRole('heading',{name:'Agenda del taller'})).toBeVisible()
   await expect(page.getByRole('button',{name:/Ver turno .* de Sofía Vega/})).toBeVisible()
@@ -12,19 +12,20 @@ test('reservar, cambiar de mecánico, reprogramar y volver a abrir',async({page}
   await page.getByRole('link',{name:'Nuevo turno'}).click()
   await expect(page.getByRole('heading',{name:'Nueva reserva'})).toBeVisible()
   await page.getByRole('button',{name:/Aceite y filtros/}).click()
-  await page.getByLabel('Mecánico',{exact:true}).selectOption('1')
+  await page.getByLabel('Mecánico',{exact:true}).selectOption('0')
   await page.getByRole('button',{name:'15:00',exact:true}).click()
   await page.getByLabel('Nombre del cliente').fill('Cliente de prueba')
   await page.getByLabel('Vehículo',{exact:true}).fill('Fiat de prueba')
   await page.getByRole('button',{name:'Confirmar reserva'}).click()
   await expect(page.getByRole('heading',{name:'Reserva confirmada'})).toBeVisible()
+  await expect(page.getByText('El taller va a asignar el mecánico',{exact:true})).toBeVisible()
   await page.getByRole('link',{name:'Ver en la agenda'}).click()
   const modal=page.getByRole('dialog')
   await expect(modal.getByText('Fiat de prueba')).toBeVisible()
-  await modal.getByRole('button',{name:'Cambiar horario o mecánico'}).click()
+  await modal.getByRole('button',{name:'Asignar mecánico'}).click()
   await modal.getByLabel('Mecánico',{exact:true}).selectOption('2')
-  await modal.getByRole('button',{name:'Guardar cambios'}).click()
-  await expect(modal.getByText('Reasignado',{exact:true})).toBeVisible()
+  await modal.getByRole('button',{name:'Confirmar asignación'}).click()
+  await expect(modal.getByText('Asignado',{exact:true})).toBeVisible()
   await modal.getByRole('button',{name:'Cambiar horario o mecánico'}).click()
   await modal.getByRole('button',{name:'15:30',exact:true}).click()
   await modal.getByRole('button',{name:'Guardar cambios'}).click()

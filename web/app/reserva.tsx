@@ -67,7 +67,7 @@ export default function ReservationForm({info, initialDay, current, onSaved, onC
         <span className={'service-icon '+s.id}><ServiceIcon service={s.id}/></span><span><b>{s.name}</b><small>{duration(s.duration)}</small></span>{s.id===service&&<Check size={17}/>}
       </button>)}
     </div></fieldset>}
-    <fieldset><legend>{current?'Nueva asignación':'Día y horario'}</legend>
+    <fieldset><legend>{current?'Asignación del turno':'Día y horario'}</legend>
       <div className="form-pair"><label>Día del turno<input type="date" min={info.today} max={info.limit} value={day} required onChange={event=>resetDate(event.target.value)}/></label>
       <label>Mecánico<select aria-label="Mecánico" value={mechanic} onChange={e=>changeMechanic(Number(e.target.value))}>{!current&&<option value="0">Sin preferencia</option>}{members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label></div>
       <p className="field-note"><Clock3 size={15}/>Comienzos cada 30 minutos, en horario de Buenos Aires.</p>
@@ -79,7 +79,7 @@ export default function ReservationForm({info, initialDay, current, onSaved, onC
     {!current&&<fieldset><legend>Datos del turno</legend><div className="form-pair"><label>Nombre del cliente<input placeholder="Ej. Ana Pérez" autoComplete="off" value={customer} minLength={2} maxLength={80} required onChange={e=>setCustomer(e.target.value)}/></label><label>Vehículo<input placeholder="Ej. Fiat Cronos" autoComplete="off" value={vehicle} minLength={2} maxLength={80} required onChange={e=>setVehicle(e.target.value)}/></label></div><p className="field-note">Es una demostración. Podés usar un nombre y un vehículo ficticios.</p></fieldset>}
     {error&&<ErrorBox>{error}</ErrorBox>}
     <div className="submitbar"><span>{chosen&&minute!==null ? time(minute)+'–'+time(minute+selected.duration)+' · '+duration(selected.duration) : 'Seleccioná un horario disponible'}</span>
-      <div>{onCancel&&<button type="button" className="secondary" onClick={onCancel}>Volver</button>}<button className="primary" type="submit" disabled={!chosen||saving||(!current&&(!customer.trim()||!vehicle.trim()))||Boolean(current && day===current.day && minute===current.minute && mechanic===current.mechanic)}>{saving?'Guardando…':current?'Guardar cambios':'Confirmar reserva'}</button></div></div>
+      <div>{onCancel&&<button type="button" className="secondary" onClick={onCancel}>Volver</button>}<button className="primary" type="submit" disabled={!chosen||saving||(!current&&(!customer.trim()||!vehicle.trim()))||Boolean(current?.assigned && day===current.day && minute===current.minute && mechanic===current.mechanic)}>{saving?'Guardando…':current?(current.assigned?'Guardar cambios':'Confirmar asignación'):'Confirmar reserva'}</button></div></div>
   </form>
 }
 
@@ -87,7 +87,7 @@ export function Confirmation({detail,info,another}:{detail:Detail;info:Info;anot
   const service=info.services.find(s=>s.id===detail.service)!
   return <section className="card confirmation" role="status"><span className="success-icon"><CheckCircle2 size={31}/></span><h2>Reserva confirmada</h2>
     <p>{detail.customer}, tu turno para <strong>{detail.vehicle}</strong> quedó registrado con el código <strong>{detail.code}</strong>.</p>
-    <div className="receipt"><div><CalendarDays/><span>{titleCase(formatted(detail.day))}</span></div><div><Clock3/><span>{time(detail.minute)}–{time(detail.minute+detail.duration)}</span></div><div><ServiceIcon service={detail.service}/><span>{service.name}</span></div><div><Wrench/><span>{info.mechanics.find(m=>m.id===detail.mechanic)?.name}</span></div></div>
+    <div className="receipt"><div><CalendarDays/><span>{titleCase(formatted(detail.day))}</span></div><div><Clock3/><span>{time(detail.minute)}–{time(detail.minute+detail.duration)}</span></div><div><ServiceIcon service={detail.service}/><span>{service.name}</span></div><div><Wrench/><span>{detail.assigned?info.mechanics.find(m=>m.id===detail.mechanic)?.name:'El taller va a asignar el mecánico'}</span></div></div>
     <div className="actions"><a className="primary" href={'/?dia='+detail.day+'&turno='+detail.id}>Ver en la agenda</a><button className="secondary" onClick={another}>Reservar otro turno</button></div>
   </section>
 }
