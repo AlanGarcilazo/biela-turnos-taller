@@ -69,7 +69,7 @@ export default function ReservationForm({info, initialDay, current, onSaved, onC
     </div></fieldset>}
     <fieldset><legend>{current?'Nueva asignación':'Día y horario'}</legend>
       <div className="form-pair"><label>Día del turno<input type="date" min={info.today} max={info.limit} value={day} required onChange={event=>resetDate(event.target.value)}/></label>
-      <label>Mecánico<select value={mechanic} onChange={e=>changeMechanic(Number(e.target.value))}>{!current&&<option value="0">Sin preferencia</option>}{members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label></div>
+      <label>Mecánico<select aria-label="Mecánico" value={mechanic} onChange={e=>changeMechanic(Number(e.target.value))}>{!current&&<option value="0">Sin preferencia</option>}{members.map(m=><option key={m.id} value={m.id}>{m.name}</option>)}</select></label></div>
       <p className="field-note"><Clock3 size={15}/>Comienzos cada 30 minutos, en horario de Buenos Aires.</p>
       {!validDay ? <p className="hint" role="status">Elegí un día de lunes a viernes dentro de los próximos 45 días.</p> : slotError ? <ErrorBox retry={()=>setRefresh(n=>n+1)}>{slotError}</ErrorBox> : !schedule ? <p className="hint" role="status">Consultando horarios…</p> : <>
         <div className="times" aria-label="Horarios de inicio">{schedule.times.map(slot=><button type="button" key={slot.minute} disabled={!slot.mechanics.length} aria-pressed={minute===slot.minute} className={minute===slot.minute?'chosen':''} onClick={()=>{setMinute(slot.minute);setError('')}}>{time(slot.minute)}</button>)}</div>
